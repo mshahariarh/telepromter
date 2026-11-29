@@ -65,5 +65,11 @@
             android:name=".PrompterActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" />
+
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="com.gdstudio.teleprompter.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
