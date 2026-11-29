@@ -39,7 +39,7 @@ public class PrompterActivity extends Activity
     // ---- settings (saved, all live) ----
     private int fontSize, lineSp, letterSp, speed, margin, textColor, bgColor, countdown;
     private boolean mirror, bold, center, loop;
-    private int rotMode; // 0 = auto (all directions), 1 = landscape, 2 = portrait
+    private int rotMode; // 0 portrait, 1 landscape, 2 upside-down portrait, 3 reverse landscape, 4 auto
     private boolean focus, dblTop;
     private String fontFace;
 
@@ -272,7 +272,7 @@ public class PrompterActivity extends Activity
         bold = prefs.getBoolean("bold", false);
         center = prefs.getBoolean("center", false);
         loop = prefs.getBoolean("loop", false);
-        rotMode = prefs.getInt("rotate_mode", prefs.getBoolean("landscape", false) ? 1 : 0);
+        rotMode = prefs.getInt("rot4", prefs.getBoolean("landscape", false) ? 1 : 0);
         countdown = prefs.getInt("countdown2", 0); // off by default
         focus = prefs.getBoolean("focus", false);
         dblTop = prefs.getBoolean("dbl_top", false);
@@ -287,7 +287,7 @@ public class PrompterActivity extends Activity
                 .putInt("lineSp", lineSp).putInt("letterSp", letterSp).putInt("margin", margin)
                 .putInt("textColor", textColor).putInt("bgColor", bgColor)
                 .putBoolean("bold", bold).putBoolean("center", center)
-                .putBoolean("loop", loop).putInt("rotate_mode", rotMode)
+                .putBoolean("loop", loop).putInt("rot4", rotMode)
                 .putInt("countdown2", countdown)
                 .putBoolean("focus", focus).putString("font_face", fontFace)
                 .putInt("readColor", readColor)
@@ -380,6 +380,14 @@ public class PrompterActivity extends Activity
         ImageView down = tool(bar, R.drawable.ic_down, v -> jump(1));
         down.setOnLongClickListener(v -> { toEnd(); return true; });
         rotateIv = tool(bar, R.drawable.ic_rotate, v -> toggleRotate());
+        rotateIv.setOnLongClickListener(v -> {
+            rotMode = 4;
+            saveSettings();
+            applyRotation();
+            updateToggles();
+            showStatus("Rotation: Auto (follows the phone)");
+            return true;
+        });
         mirrorIv = tool(bar, R.drawable.ic_mirror, v -> {
             mirror = !mirror;
             applyStyle(false);
@@ -404,7 +412,7 @@ public class PrompterActivity extends Activity
         activeBg(textIv, panel == 1);
         activeBg(speedIv, panel == 2);
         activeBg(loopIv, loop);
-        activeBg(rotateIv, rotMode != 0);
+        activeBg(rotateIv, rotMode != 0 && rotMode != 4);
         activeBg(mirrorIv, mirror);
         playIv.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
     }
@@ -771,20 +779,22 @@ public class PrompterActivity extends Activity
         resyncVoice();
     }
 
-    /** Rotate button: Auto (turns every way) → Landscape only → Portrait only → Auto … */
+    /** Each tap turns the screen 90°: portrait → landscape → upside down → other landscape → portrait.
+     *  Long-press = Auto (follows the phone). */
     private void toggleRotate() {
-        rotMode = (rotMode + 1) % 3;
+        rotMode = rotMode >= 3 ? 0 : rotMode + 1;
         saveSettings();
         applyRotation();
         updateToggles();
-        showStatus(rotMode == 0 ? "Rotation: Auto (all directions)"
-                : rotMode == 1 ? "Rotation: Landscape only" : "Rotation: Portrait only");
+        String[] n = {"Portrait", "Landscape", "Portrait (upside down)", "Landscape (other side)"};
+        showStatus("Rotation: " + n[rotMode] + "  •  long-press = Auto");
     }
 
     private void applyRotation() {
-        setRequestedOrientation(rotMode == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : rotMode == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+        int[] o = {ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+                ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR};
+        setRequestedOrientation(o[Math.max(0, Math.min(4, rotMode))]);
     }
 
     /** Screen turned: keep the same place in the script. */
