@@ -81,10 +81,21 @@ public class SplashActivity extends Activity {
         TextView dev = text("M. Shahariar", 24, Color.rgb(255, 152, 0), true);
         dev.setPadding(0, dp(4), 0, 0);
         box.addView(dev);
+        TextView tg = text("✈ Telegram: @mshahariarh", 14, Color.rgb(42, 171, 238), false);
+        tg.setPadding(dp(12), dp(6), dp(12), dp(6));
+        tg.setOnClickListener(v -> {
+            handler.removeCallbacksAndMessages(null);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/mshahariarh")));
+            } catch (Exception ignored) {
+            }
+            handler.postDelayed(this::openMain, 600);
+        });
+        box.addView(tg);
 
         root.addView(box);
 
-        TextView ver = text("Version 5.4", 12, Color.rgb(100, 105, 120), false);
+        TextView ver = text("Version 5.5", 12, Color.rgb(100, 105, 120), false);
         ver.setPadding(0, dp(40), 0, 0);
         root.addView(ver);
 

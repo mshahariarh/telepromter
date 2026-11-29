@@ -193,9 +193,53 @@ public class PrompterActivity extends Activity
                 return true;
             }
         });
+        // two-finger pinch = bigger / smaller text
+        final android.view.ScaleGestureDetector sgd = new android.view.ScaleGestureDetector(this,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    float base, acc;
+
+                    @Override
+                    public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
+                        base = fontSize;
+                        acc = 1f;
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onScale(android.view.ScaleGestureDetector d) {
+                        acc *= d.getScaleFactor();
+                        int nf = Math.max(14, Math.min(140, Math.round(base * acc)));
+                        if (nf != fontSize && (Math.abs(nf - fontSize) >= 2 || nf == 14 || nf == 140)) {
+                            fontSize = nf;
+                            applyStyle(true);
+                            showStatus("Font " + fontSize);
+                        }
+                        return true;
+                    }
+                });
+        final boolean[] pinch = {false};
         scroll.setOnTouchListener((v, e) -> {
-            gd.onTouchEvent(e);
             int am = e.getActionMasked();
+            if (am == MotionEvent.ACTION_DOWN) pinch[0] = false;
+            if (am == MotionEvent.ACTION_POINTER_DOWN && !pinch[0]) {
+                pinch[0] = true;
+                if (scrollAnim != null) scrollAnim.cancel();
+                MotionEvent c = MotionEvent.obtain(e);
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                scroll.onTouchEvent(c);
+                gd.onTouchEvent(c);
+                c.recycle();
+            }
+            sgd.onTouchEvent(e);
+            if (pinch[0]) {
+                if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL) {
+                    pinch[0] = false;
+                    saveSettings();
+                    scroll.postDelayed(this::resyncVoice, 700);
+                }
+                return true;
+            }
+            gd.onTouchEvent(e);
             if (am == MotionEvent.ACTION_DOWN && scrollAnim != null) scrollAnim.cancel();
             if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL)
                 scroll.postDelayed(this::resyncVoice, 700);

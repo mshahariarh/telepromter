@@ -166,7 +166,7 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
         }
         LinearLayout devRow = new LinearLayout(this);
         devRow.setGravity(Gravity.CENTER);
-        devRow.setPadding(0, dp(24), 0, dp(24));
+        devRow.setPadding(0, dp(24), 0, dp(4));
         ImageView pic = new ImageView(this);
         pic.setImageResource(R.drawable.dev_photo);
         pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -185,6 +185,14 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
         dev.setPadding(dp(10), 0, 0, 0);
         devRow.addView(dev);
         list.addView(devRow);
+        TextView tg = new TextView(this);
+        tg.setText("✈ Telegram: @mshahariarh");
+        tg.setTextColor(Color.rgb(42, 171, 238));
+        tg.setTextSize(12);
+        tg.setGravity(Gravity.CENTER);
+        tg.setPadding(0, dp(2), 0, dp(24));
+        tg.setOnClickListener(v -> openTelegram());
+        list.addView(tg);
     }
 
     private View row(Store.Script s, SimpleDateFormat f) {
@@ -258,7 +266,8 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
     }
 
     private void options(Store.Script s) {
-        String[] items = {"▶  Play", "✎  Edit", "⧉  Duplicate", "🗑  Delete"};
+        String[] items = {"▶  Play", "✎  Edit", "⧉  Duplicate", "📤  Share as text (WhatsApp…)",
+                "📄  Share as PDF", "🗑  Move to Trash"};
         new AlertDialog.Builder(this)
                 .setTitle(s.title)
                 .setItems(items, (dlg, w) -> {
@@ -273,16 +282,12 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
                         c.time = System.currentTimeMillis();
                         Store.put(this, c);
                         render();
-                    } else {
-                        new AlertDialog.Builder(this)
-                                .setTitle("Delete this script?")
-                                .setMessage("\"" + s.title + "\" will be deleted.")
-                                .setPositiveButton("Delete", (a, b) -> {
-                                    Store.delete(this, s.id);
-                                    render();
-                                })
-                                .setNegativeButton("Cancel", null)
-                                .show();
+                    } else if (w == 3) Share.text(this, s);
+                    else if (w == 4) Share.pdf(this, s);
+                    else {
+                        Store.delete(this, s.id);
+                        render();
+                        toast("Moved to Trash — restore it from ⋮ → Trash (7 days)");
                     }
                 })
                 .show();
@@ -355,11 +360,14 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
     }
 
     private void menu() {
-        String[] items = {"📥  File import (txt / Word / PDF)", "💾  Save backup",
-                "♻  Restore from backup", sortByName ? "↕  Sort: newest first" : "↕  Sort: name (A-Z)",
-                "ⓘ  About"};
+        String[] items = {"📥  File import (txt / Word / PDF)", "🔗  Import from Google Sheet / Doc link",
+                "💾  Save backup", "♻  Restore from backup", "🗑  Trash",
+                sortByName ? "↕  Sort: newest first" : "↕  Sort: name (A-Z)", "ⓘ  About"};
         new AlertDialog.Builder(this)
-                .setItems(items, (d, w) -> {
+                .setItems(items, (d, w0) -> {
+                    if (w0 == 1) { linkImport(); return; }
+                    if (w0 == 4) { trashDialog(); return; }
+                    int w = w0 == 0 ? 0 : w0 == 2 || w0 == 3 ? w0 - 1 : w0 - 2;
                     if (w == 0) pick(REQ_IMPORT, new String[]{"text/plain", "application/pdf",
                             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
                     else if (w == 1) {
@@ -477,10 +485,163 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
     private void about() {
         new AlertDialog.Builder(this)
                 .setTitle("GD Teleprompter")
-                .setMessage("Version 5.4\n\nCreated by M. Shahariar\n\n"
-                        + "Remote (Feelworld, Bluetooth, phone), voice scroll, Bangla font, "
-                        + "PAUSE markers, file import and backup.")
+                .setMessage("Version 5.5\n\nCreated by M. Shahariar\nTelegram: @mshahariarh\n\n"
+                        + "Remote (Feelworld, Bluetooth, phone), voice scroll, Bangla font, pinch zoom, "
+                        + "PAUSE markers, Google Sheet / Doc import, share as PDF, Trash and backup.")
                 .setPositiveButton("OK", null)
+                .setNeutralButton("Open Telegram", (d, w) -> openTelegram())
+                .show();
+    }
+
+    void openTelegram() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/mshahariarh")));
+        } catch (Exception e) {
+            toast("Telegram: @mshahariarh");
+        }
+    }
+
+    // ---------- Google Sheet / Doc link ----------
+
+    private void linkImport() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(6), dp(22), 0);
+        TextView tip = new TextView(this);
+        tip.setText("Paste a Google Sheet or Google Doc link.\n"
+                + "The file must be shared as \"Anyone with the link\" (Viewer).\n\n"
+                + "Sheet: column A = title, column B = script, one row = one script. "
+                + "Import the same link again later to update them.\n"
+                + "Doc: the whole document becomes one script.");
+        tip.setTextSize(13);
+        tip.setTextColor(Color.rgb(90, 90, 90));
+        box.addView(tip);
+        EditText in = new EditText(this);
+        in.setHint("https://docs.google.com/…");
+        in.setSingleLine(true);
+        in.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        in.setText(Store.prefs(this).getString("last_link", ""));
+        box.addView(in);
+        new AlertDialog.Builder(this)
+                .setTitle("Import from Google")
+                .setView(box)
+                .setPositiveButton("Import", (d, w) -> {
+                    String link = in.getText().toString().trim();
+                    if (link.isEmpty()) return;
+                    Store.prefs(this).edit().putString("last_link", link).apply();
+                    toast("Downloading…");
+                    new Thread(() -> {
+                        try {
+                            GoogleImport.Result r = GoogleImport.fetch(link);
+                            runOnUiThread(() -> {
+                                if (isFinishing()) return;
+                                if (r.sheet) saveSheet(r);
+                                else if (r.text.isEmpty()) toast("The document is empty");
+                                else saveImported(r.title, r.text);
+                            });
+                        } catch (Exception e) {
+                            String m = e instanceof java.io.IOException
+                                    ? "No internet connection, or Google could not be reached."
+                                    : e.getMessage();
+                            runOnUiThread(() -> {
+                                if (isFinishing()) return;
+                                new AlertDialog.Builder(this).setTitle("Could not import")
+                                        .setMessage(m == null ? "Unknown error" : m)
+                                        .setPositiveButton("OK", null).show();
+                            });
+                        }
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void saveSheet(GoogleImport.Result r) {
+        List<String[]> rows = GoogleImport.scripts(r.text);
+        if (rows.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("No scripts found")
+                    .setMessage("Put the title in column A and the script in column B (one row per script).")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String folder = "Google Sheet";
+        Store.addFolder(this, folder);
+        List<Store.Script> all = Store.all(this);
+        int added = 0, updated = 0, same = 0;
+        long now = System.currentTimeMillis();
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            String[] p = rows.get(i);
+            Store.Script ex = null;
+            for (Store.Script s : all)
+                if (folder.equals(s.folder) && p[0].equals(s.title)) { ex = s; break; }
+            if (ex != null) {
+                if (!p[1].equals(ex.text)) {
+                    ex.text = p[1];
+                    ex.time = now - i;
+                    updated++;
+                } else same++;
+            } else {
+                Store.Script s = new Store.Script();
+                s.id = Store.newId() + i;
+                s.title = p[0];
+                s.folder = folder;
+                s.text = p[1];
+                s.time = now - i;
+                all.add(0, s);
+                added++;
+            }
+        }
+        Store.saveAll(this, all);
+        filter = folder;
+        render();
+        new AlertDialog.Builder(this).setTitle("✓ Google Sheet imported")
+                .setMessage(added + " new, " + updated + " updated, " + same + " unchanged.\n\n"
+                        + "Saved in the folder \"" + folder + "\". Import the same link again any time to update.")
+                .setPositiveButton("OK", null).show();
+    }
+
+    // ---------- Trash ----------
+
+    private void trashDialog() {
+        List<Store.Script> t = Store.trash(this);
+        if (t.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("🗑  Trash")
+                    .setMessage("Trash is empty.\n\nDeleted scripts stay here for 7 days.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] items = new String[t.size()];
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < t.size(); i++) {
+            long left = Store.TRASH_DAYS - (now - t.get(i).deleted) / (24L * 3600_000L);
+            items[i] = t.get(i).title + "   (" + Math.max(1, left) + (left <= 1 ? " day left)" : " days left)");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("🗑  Trash — tap to restore")
+                .setItems(items, (d, w) -> {
+                    Store.Script s = t.get(w);
+                    new AlertDialog.Builder(this).setTitle(s.title)
+                            .setMessage(GoogleImport.firstLine(s.text, 120))
+                            .setPositiveButton("♻ Restore", (a, b) -> {
+                                Store.restore(this, s.id);
+                                render();
+                                toast("✓ \"" + s.title + "\" restored");
+                            })
+                            .setNeutralButton("Delete forever", (a, b) -> {
+                                Store.deleteForever(this, s.id);
+                                toast("Deleted forever");
+                            })
+                            .setNegativeButton("Cancel", null).show();
+                })
+                .setNeutralButton("Empty trash", (d, w) -> new AlertDialog.Builder(this)
+                        .setTitle("Empty trash?")
+                        .setMessage(t.size() + " script(s) will be deleted forever.")
+                        .setPositiveButton("Delete all", (a, b) -> {
+                            Store.emptyTrash(this);
+                            toast("Trash emptied");
+                        })
+                        .setNegativeButton("Cancel", null).show())
+                .setNegativeButton("Close", null)
                 .show();
     }
 
