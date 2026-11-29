@@ -38,7 +38,8 @@ public class PrompterActivity extends Activity
 
     // ---- settings (saved, all live) ----
     private int fontSize, lineSp, letterSp, speed, margin, textColor, bgColor, countdown;
-    private boolean mirror, bold, center, loop, landscape;
+    private boolean mirror, bold, center, loop;
+    private int rotMode; // 0 = auto (all directions), 1 = landscape, 2 = portrait
     private boolean focus, dblTop;
     private String fontFace;
 
@@ -119,7 +120,7 @@ public class PrompterActivity extends Activity
         loadSettings();
         String id = getIntent().getStringExtra("id");
         script = id == null ? null : Store.get(this, id);
-        if (landscape) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        applyRotation();
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -271,7 +272,7 @@ public class PrompterActivity extends Activity
         bold = prefs.getBoolean("bold", false);
         center = prefs.getBoolean("center", false);
         loop = prefs.getBoolean("loop", false);
-        landscape = prefs.getBoolean("landscape", false);
+        rotMode = prefs.getInt("rotate_mode", prefs.getBoolean("landscape", false) ? 1 : 0);
         countdown = prefs.getInt("countdown2", 0); // off by default
         focus = prefs.getBoolean("focus", false);
         dblTop = prefs.getBoolean("dbl_top", false);
@@ -286,7 +287,7 @@ public class PrompterActivity extends Activity
                 .putInt("lineSp", lineSp).putInt("letterSp", letterSp).putInt("margin", margin)
                 .putInt("textColor", textColor).putInt("bgColor", bgColor)
                 .putBoolean("bold", bold).putBoolean("center", center)
-                .putBoolean("loop", loop).putBoolean("landscape", landscape)
+                .putBoolean("loop", loop).putInt("rotate_mode", rotMode)
                 .putInt("countdown2", countdown)
                 .putBoolean("focus", focus).putString("font_face", fontFace)
                 .putInt("readColor", readColor)
@@ -403,7 +404,7 @@ public class PrompterActivity extends Activity
         activeBg(textIv, panel == 1);
         activeBg(speedIv, panel == 2);
         activeBg(loopIv, loop);
-        activeBg(rotateIv, landscape);
+        activeBg(rotateIv, rotMode != 0);
         activeBg(mirrorIv, mirror);
         playIv.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
     }
@@ -770,12 +771,34 @@ public class PrompterActivity extends Activity
         resyncVoice();
     }
 
+    /** Rotate button: Auto (turns every way) → Landscape only → Portrait only → Auto … */
     private void toggleRotate() {
-        landscape = !landscape;
+        rotMode = (rotMode + 1) % 3;
         saveSettings();
-        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        applyRotation();
         updateToggles();
+        showStatus(rotMode == 0 ? "Rotation: Auto (all directions)"
+                : rotMode == 1 ? "Rotation: Landscape only" : "Rotation: Portrait only");
+    }
+
+    private void applyRotation() {
+        setRequestedOrientation(rotMode == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : rotMode == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+    }
+
+    /** Screen turned: keep the same place in the script. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        int max0 = Math.max(1, text.getHeight() - scroll.getHeight());
+        final float ratio = Math.min(1f, pos / max0);
+        super.onConfigurationChanged(c);
+        scroll.post(() -> scroll.post(() -> {
+            int max = Math.max(0, text.getHeight() - scroll.getHeight());
+            pos = ratio * max;
+            scroll.scrollTo(0, Math.round(pos));
+            resyncVoice();
+        }));
     }
 
     private void changeSpeed(int delta) {

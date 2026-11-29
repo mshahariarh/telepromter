@@ -485,7 +485,7 @@ public class MainActivity extends Activity implements BleRemote.NavHost {
     private void about() {
         new AlertDialog.Builder(this)
                 .setTitle("GD Teleprompter")
-                .setMessage("Version 5.5\n\nCreated by M. Shahariar\nTelegram: @mshahariarh\n\n"
+                .setMessage("Version 5.6\n\nCreated by M. Shahariar\nTelegram: @mshahariarh\n\n"
                         + "Remote (Feelworld, Bluetooth, phone), voice scroll, Bangla font, pinch zoom, "
                         + "PAUSE markers, Google Sheet / Doc import, share as PDF, Trash and backup.")
                 .setPositiveButton("OK", null)
